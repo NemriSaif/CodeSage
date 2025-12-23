@@ -1,0 +1,62 @@
+# CodeSage - AI-Powered Repository Intelligence Platform
+
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: codesage-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: codesage
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # NestJS Backend API
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: codesage-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/codesage?schema=public
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - PORT=4000
+      - FRONTEND_URL=http://localhost:3000
+      - CLONE_DIR=/app/tmp/repos
+    ports:
+      - "4000:4000"
+    volumes:
+      - repo_clones:/app/tmp/repos
+
+  # Next.js Frontend (for production)
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: codesage-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      - NEXT_PUBLIC_API_URL=http://api:4000
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
+  repo_clones:
