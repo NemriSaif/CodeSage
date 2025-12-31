@@ -1,0 +1,137 @@
+// CodeSage - Prisma Schema
+// Database structure for the AI-Powered Repository Intelligence Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// Repository being analyzed
+model Repository {
+  id          String   @id @default(uuid())
+  url         String   @unique
+  owner       String
+  name        String
+  branch      String   @default("main")
+  clonePath   String?  // Local path where repo is cloned
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  analyses Analysis[]
+
+  @@index([owner, name])
+}
+
+// Analysis run for a repository
+model Analysis {
+  id           String         @id @default(uuid())
+  repositoryId String
+  status       AnalysisStatus @default(PENDING)
+  startedAt    DateTime       @default(now())
+  completedAt  DateTime?
+  error        String?
+
+  // Detected stack info
+  language     String?
+  framework    String?
+  projectType  String?
+
+  // Relations
+  repository       Repository        @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  report           Report?
+  lintResults      LintResult[]
+  securityResults  SecurityResult[]
+  dependencyGraph  DependencyGraph?
+
+  @@index([repositoryId])
+  @@index([status])
+}
+
+// Analysis status enum
+enum AnalysisStatus {
+  PENDING
+  CLONING
+  DETECTING
+  ANALYZING
+  GENERATING
+  COMPLETED
+  FAILED
+}
+
+// Final aggregated report
+model Report {
+  id         String   @id @default(uuid())
+  analysisId String   @unique
+  createdAt  DateTime @default(now())
+
+  // AI-generated content
+  summary            String   @db.Text
+  architectureOverview String @db.Text
+  topIssues          Json     // Array of top issues with reasoning
+  securityConcerns   Json     // Array of security concerns
+  refactoringRoadmap Json     // Array of refactoring suggestions
+  
+  // Mermaid diagram
+  architectureDiagram String? @db.Text
+
+  // Confidence score (0-100)
+  confidence Int @default(50)
+
+  // Relation
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+}
+
+// ESLint results
+model LintResult {
+  id         String   @id @default(uuid())
+  analysisId String
+  filePath   String
+  line       Int
+  column     Int
+  severity   String   // "error" | "warning"
+  message    String
+  ruleId     String?
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId])
+}
+
+// Semgrep security results
+model SecurityResult {
+  id          String @id @default(uuid())
+  analysisId  String
+  filePath    String
+  line        Int
+  severity    String // "ERROR" | "WARNING" | "INFO"
+  message     String @db.Text
+  ruleId      String
+  category    String // e.g., "security", "best-practice"
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId])
+  @@index([severity])
+}
+
+// Dependency graph data
+model DependencyGraph {
+  id         String @id @default(uuid())
+  analysisId String @unique
+  
+  // JSON structure containing nodes and edges
+  nodes Json // Array of { id, label, type, path }
+  edges Json // Array of { source, target, type }
+  
+  // Metadata
+  totalModules Int @default(0)
+  totalDeps    Int @default(0)
+
+  analysis Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+}
